@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TODO</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f5f5f5;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 48px 16px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 560px;
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #1a1a1a;
+      margin-bottom: 28px;
+      letter-spacing: -0.5px;
+    }
+
+    /* Input form */
+    .add-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    .add-form input {
+      flex: 1;
+      padding: 12px 16px;
+      font-size: 1rem;
+      border: 2px solid #e0e0e0;
+      border-radius: 10px;
+      outline: none;
+      transition: border-color 0.15s;
+      background: #fff;
+    }
+
+    .add-form input:focus { border-color: #4f46e5; }
+
+    .add-form button {
+      padding: 12px 20px;
+      font-size: 1rem;
+      font-weight: 600;
+      background: #4f46e5;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.15s;
+      white-space: nowrap;
+    }
+
+    .add-form button:hover { background: #4338ca; }
+
+    /* Filters */
+    .filters {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    .filter-btn {
+      padding: 6px 14px;
+      font-size: 0.85rem;
+      border: 2px solid #e0e0e0;
+      border-radius: 20px;
+      background: #fff;
+      cursor: pointer;
+      color: #555;
+      transition: all 0.15s;
+    }
+
+    .filter-btn.active {
+      background: #4f46e5;
+      border-color: #4f46e5;
+      color: #fff;
+    }
+
+    /* Stats */
+    .stats {
+      font-size: 0.85rem;
+      color: #888;
+      margin-bottom: 16px;
+    }
+
+    /* List */
+    .todo-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+
+    .todo-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #fff;
+      border: 2px solid #e0e0e0;
+      border-radius: 10px;
+      padding: 14px 16px;
+      transition: border-color 0.15s, opacity 0.15s;
+    }
+
+    .todo-item.done { opacity: 0.55; }
+    .todo-item.done .todo-title { text-decoration: line-through; color: #999; }
+
+    /* Checkbox */
+    .check-btn {
+      width: 22px;
+      height: 22px;
+      min-width: 22px;
+      border-radius: 50%;
+      border: 2px solid #d0d0d0;
+      background: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s;
+      font-size: 0.75rem;
+      color: #fff;
+    }
+
+    .todo-item.done .check-btn {
+      background: #4f46e5;
+      border-color: #4f46e5;
+    }
+
+    .todo-title {
+      flex: 1;
+      font-size: 1rem;
+      color: #1a1a1a;
+      word-break: break-word;
+      cursor: pointer;
+    }
+
+    /* Edit input */
+    .edit-input {
+      flex: 1;
+      font-size: 1rem;
+      border: none;
+      outline: none;
+      padding: 0;
+      background: transparent;
+    }
+
+    /* Actions */
+    .actions { display: flex; gap: 4px; }
+
+    .icon-btn {
+      width: 30px;
+      height: 30px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.12s;
+      color: #888;
+    }
+
+    .icon-btn:hover { background: #f0f0f0; color: #333; }
+    .icon-btn.delete:hover { background: #fee2e2; color: #dc2626; }
+    .icon-btn.confirm:hover { background: #d1fae5; color: #059669; }
+
+    /* Empty state */
+    .empty {
+      text-align: center;
+      padding: 48px 0;
+      color: #bbb;
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>TODO</h1>
+
+  <form class="add-form" id="addForm">
+    <input type="text" id="newTitle" placeholder="新しいタスクを入力..." autocomplete="off" />
+    <button type="submit">追加</button>
+  </form>
+
+  <div class="filters">
+    <button class="filter-btn active" data-filter="all">すべて</button>
+    <button class="filter-btn" data-filter="active">未完了</button>
+    <button class="filter-btn" data-filter="done">完了</button>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <ul class="todo-list" id="todoList"></ul>
+  <p class="empty" id="empty" style="display:none">タスクがありません</p>
+</div>
+
+<script>
+  let todos = [];
+  let filter = "all";
+  let editingId = null;
+
+  async function fetchTodos() {
+    const res = await fetch("/todos");
+    todos = await res.json();
+    render();
+  }
+
+  async function addTodo(title) {
+    const res = await fetch("/todos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    });
+    if (res.ok) {
+      todos.push(await res.json());
+      render();
+    }
+  }
+
+  async function toggleTodo(id) {
+    const todo = todos.find(t => t.id === id);
+    const res = await fetch(`/todos/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ done: !todo.done }),
+    });
+    if (res.ok) {
+      const updated = await res.json();
+      todos = todos.map(t => t.id === id ? updated : t);
+      render();
+    }
+  }
+
+  async function updateTitle(id, title) {
+    const res = await fetch(`/todos/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    });
+    if (res.ok) {
+      const updated = await res.json();
+      todos = todos.map(t => t.id === id ? updated : t);
+    }
+    editingId = null;
+    render();
+  }
+
+  async function deleteTodo(id) {
+    const res = await fetch(`/todos/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      todos = todos.filter(t => t.id !== id);
+      render();
+    }
+  }
+
+  function filteredTodos() {
+    if (filter === "active") return todos.filter(t => !t.done);
+    if (filter === "done") return todos.filter(t => t.done);
+    return todos;
+  }
+
+  function render() {
+    const list = document.getElementById("todoList");
+    const empty = document.getElementById("empty");
+    const stats = document.getElementById("stats");
+
+    const visible = filteredTodos();
+    const doneCount = todos.filter(t => t.done).length;
+    stats.textContent = `${todos.length} 件中 ${doneCount} 件完了`;
+
+    if (visible.length === 0) {
+      list.innerHTML = "";
+      empty.style.display = "block";
+      return;
+    }
+    empty.style.display = "none";
+
+    list.innerHTML = visible.map(todo => {
+      const isEditing = editingId === todo.id;
+      return `
+        <li class="todo-item ${todo.done ? "done" : ""}" data-id="${todo.id}">
+          <button class="check-btn" data-action="toggle" title="完了切替">
+            ${todo.done ? "✓" : ""}
+          </button>
+          ${isEditing
+            ? `<input class="edit-input" id="edit-${todo.id}" value="${escHtml(todo.title)}" />`
+            : `<span class="todo-title" data-action="edit">${escHtml(todo.title)}</span>`
+          }
+          <div class="actions">
+            ${isEditing
+              ? `<button class="icon-btn confirm" data-action="confirm" title="確定">✓</button>
+                 <button class="icon-btn" data-action="cancel" title="キャンセル">✕</button>`
+              : `<button class="icon-btn" data-action="edit" title="編集">✏️</button>
+                 <button class="icon-btn delete" data-action="delete" title="削除">🗑️</button>`
+            }
+          </div>
+        </li>`;
+    }).join("");
+
+    if (editingId) {
+      const input = document.getElementById(`edit-${editingId}`);
+      if (input) { input.focus(); input.select(); }
+    }
+  }
+
+  function escHtml(str) {
+    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  // Event delegation on list
+  document.getElementById("todoList").addEventListener("click", async e => {
+    const btn = e.target.closest("[data-action]");
+    if (!btn) return;
+    const li = btn.closest(".todo-item");
+    const id = li.dataset.id;
+    const action = btn.dataset.action;
+
+    if (action === "toggle") { await toggleTodo(id); }
+    else if (action === "edit") { editingId = id; render(); }
+    else if (action === "delete") { await deleteTodo(id); }
+    else if (action === "confirm") {
+      const input = document.getElementById(`edit-${id}`);
+      if (input && input.value.trim()) await updateTitle(id, input.value.trim());
+      else { editingId = null; render(); }
+    }
+    else if (action === "cancel") { editingId = null; render(); }
+  });
+
+  // Enter key in edit input
+  document.getElementById("todoList").addEventListener("keydown", async e => {
+    if (!editingId) return;
+    if (e.key === "Enter") {
+      const input = document.getElementById(`edit-${editingId}`);
+      if (input && input.value.trim()) await updateTitle(editingId, input.value.trim());
+      else { editingId = null; render(); }
+    }
+    if (e.key === "Escape") { editingId = null; render(); }
+  });
+
+  // Add form
+  document.getElementById("addForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const input = document.getElementById("newTitle");
+    const title = input.value.trim();
+    if (!title) return;
+    input.value = "";
+    await addTodo(title);
+  });
+
+  // Filters
+  document.querySelector(".filters").addEventListener("click", e => {
+    const btn = e.target.closest(".filter-btn");
+    if (!btn) return;
+    document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    filter = btn.dataset.filter;
+    render();
+  });
+
+  fetchTodos();
+</script>
+</body>
+</html>
